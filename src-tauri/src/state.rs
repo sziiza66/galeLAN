@@ -42,6 +42,34 @@ impl AppState {
         self.manager.lock().unwrap()
     }
 
+    /// Queue operations may also lock profiles and settings. Avoid waiting on
+    /// those locks while holding the queue, and keep new installs out until
+    /// the directory and persisted paths agree.
+    pub(crate) fn with_idle_profiles(
+        &self,
+        change: impl FnOnce(&mut Prefs, &mut ModManager) -> Result<()>,
+    ) -> Result<()> {
+        let queue = self.install_queue.lock();
+        let busy = || eyre::eyre!("Gale is busy, try moving the data folder again shortly");
+        let mut manager = self.manager.try_lock().map_err(|_| busy())?;
+        let mut prefs = self.prefs.try_lock().map_err(|_| busy())?;
+        let runtime = self.server_runtime.try_lock().map_err(|_| busy())?;
+        eyre::ensure!(
+            !queue.is_processing()
+                && !manager
+                    .games
+                    .values()
+                    .flat_map(|g| &g.profiles)
+                    .any(|p| queue.has_any_for_profile(p.id)),
+            "wait for pending installations before moving data"
+        );
+        eyre::ensure!(
+            !runtime.is_running(),
+            "stop the dedicated server before moving data"
+        );
+        change(&mut prefs, &mut manager)
+    }
+
     pub fn lock_thunderstore(&self) -> MutexGuard<'_, Thunderstore> {
         self.thunderstore.lock().unwrap()
     }

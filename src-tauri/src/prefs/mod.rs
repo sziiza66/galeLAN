@@ -1,14 +1,13 @@
 use std::{
     collections::HashMap,
-    fs,
     ops::Deref,
     path::{Path, PathBuf},
 };
 
-use eyre::{Context, Result, bail, ensure};
+use eyre::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
-use tracing::{debug, info, warn};
+use tracing::warn;
 
 use crate::{
     db::{self, Db},
@@ -17,15 +16,11 @@ use crate::{
     profile::launch::LaunchMode,
     state::ManagerExt,
     thunderstore::Backend,
-    util::{
-        self,
-        error::IoResultExt,
-        fs::{Overwrite, UseLinks},
-        window::WindowExt,
-    },
+    util::{self, window::WindowExt},
 };
 
 pub mod commands;
+mod relocate;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Eq)]
 #[serde(transparent)]
@@ -50,106 +45,6 @@ impl DirPref {
 
     pub fn get(&self) -> &Path {
         &self.value
-    }
-
-    pub fn set(&mut self, new_value: PathBuf) -> Result<bool> {
-        if self.value == new_value {
-            return Ok(false);
-        }
-
-        ensure!(new_value.is_dir(), "new value is not a directory");
-        ensure!(
-            !new_value.starts_with(&self.value),
-            "value cannot be a subdirectory of the current directory"
-        );
-        ensure!(
-            new_value.read_dir()?.next().is_none(),
-            "new directory is not empty"
-        );
-
-        info!(
-            "attempting to rename directory: {} -> {}",
-            self.value.display(),
-            new_value.display()
-        );
-
-        // on windows fs::rename requires the target directory to not exist
-        #[cfg(windows)]
-        fs::remove_dir(&new_value)?;
-
-        match fs::rename(&self.value, &new_value) {
-            Ok(()) => {
-                info!("renaming succeeded");
-
-                if !self.keep_files.is_empty() {
-                    // move files back to the original directory
-                    fs::create_dir_all(&self.value)?;
-
-                    for file in &self.keep_files {
-                        let moved_path = new_value.join(file);
-                        let original_path = self.value.join(file);
-
-                        if !moved_path.exists() {
-                            continue;
-                        }
-
-                        if moved_path.is_dir() {
-                            util::fs::copy_dir(
-                                &moved_path,
-                                &original_path,
-                                Overwrite::Yes,
-                                UseLinks::No,
-                            )?;
-                        } else {
-                            fs::copy(&moved_path, &original_path)?;
-                        }
-                    }
-                }
-            }
-            Err(err) => {
-                info!("renaming failed, falling back to copying: {}", err);
-
-                fs::create_dir_all(&new_value).fs_context("creating new directory", &new_value)?;
-
-                for entry in self
-                    .value
-                    .read_dir()
-                    .fs_context("reading old directory", &self.value)?
-                {
-                    let entry = entry.context("failed to read file in old directory")?;
-                    let file_name = entry.file_name();
-
-                    if self.keep_files.iter().any(|file| file_name == *file) {
-                        info!("skipping {}", file_name.to_string_lossy());
-                        continue;
-                    }
-
-                    let old_path = entry.path();
-                    let new_path = new_value.join(file_name);
-
-                    if entry.file_type()?.is_dir() {
-                        debug!("copying dir {:?} -> {:?}", old_path, new_path);
-
-                        util::fs::copy_dir(&old_path, &new_path, Overwrite::Yes, UseLinks::No)
-                            .context("failed to copy subdirectory")?;
-                        fs::remove_dir_all(&old_path)
-                            .fs_context("removing old subdirectory", &old_path)?;
-                    } else {
-                        debug!("copying file {:?} -> {:?}", old_path, new_path);
-
-                        fs::copy(&old_path, &new_path).fs_context("copying file", &new_path)?;
-                        fs::remove_file(&old_path).fs_context("removing old file", &old_path)?;
-                    }
-                }
-            }
-        }
-
-        // remove only if empty
-        fs::remove_dir(&self.value).ok();
-
-        self.value = new_value;
-
-        Ok(true)
     }
 }
 
@@ -280,49 +175,37 @@ impl Prefs {
         db.save_prefs(self)
     }
 
-    fn set(&mut self, value: Self, app: &AppHandle) -> Result<()> {
-        self.game_prefs = value.game_prefs;
-        self.validate_game_prefs()?;
-
-        if self.data_dir != value.data_dir {
-            // move profile paths
-            let mut manager = app.lock_manager();
-
-            let mut path = value.data_dir.to_path_buf();
-            for (key, game) in &mut manager.games {
-                path.push(&*key.slug);
-
-                game.path = path.clone();
-
-                path.push("profiles");
-
-                for profile in &mut game.profiles {
-                    profile.path = path.join(&profile.name);
-                }
-
-                path.pop();
-                path.pop();
-            }
-
-            manager.save_all(app)?;
-        }
-
-        self.data_dir.set(value.data_dir.value)?;
-
+    fn set(
+        &mut self,
+        mut value: Self,
+        app: &AppHandle,
+        manager: Option<&mut crate::profile::ModManager>,
+    ) -> Result<()> {
+        // keep_files is process-local and absent from webview preferences.
+        value
+            .data_dir
+            .keep_files
+            .clone_from(&self.data_dir.keep_files);
         if self.zoom_factor != value.zoom_factor {
-            let window = app.get_webview_window("main").unwrap();
-            window
+            app.get_webview_window("main")
+                .unwrap()
                 .zoom(f64::from(value.zoom_factor))
                 .context("failed to set zoom level")?;
         }
-        self.zoom_factor = value.zoom_factor;
-        self.language = value.language;
-
-        self.fetch_mods_automatically = value.fetch_mods_automatically;
-        self.pull_before_launch = value.pull_before_launch;
-        self.backend_skip_confirm = value.backend_skip_confirm;
-
-        self.save(app.db()).context("failed save prefs")
+        let result = if self.data_dir != value.data_dir {
+            let manager =
+                manager.ok_or_else(|| eyre::eyre!("data folder changed, retry the operation"))?;
+            self.data_dir.move_then_commit(&value.data_dir, || {
+                relocate::rebase(manager, &self.data_dir, &value.data_dir, |m| {
+                    app.db().save_data_move(m, &value)
+                })
+            })
+        } else {
+            value.save(app.db())
+        };
+        result?;
+        *self = value;
+        Ok(())
     }
 
     fn validate_game_prefs(&mut self) -> Result<()> {

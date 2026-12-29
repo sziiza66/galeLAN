@@ -8,7 +8,7 @@ use keyring::Entry;
 
 use super::config::{RemoteAuthentication, RemoteProtocol, RemoteServerSettings};
 
-const SERVICE: &str = "com.kesomannen.gale.dedicated-server";
+const SERVICE: &str = "local.galelan.app.dedicated-server";
 
 static ENTRIES: LazyLock<Mutex<HashMap<(i64, ServerSecret), Entry>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));

@@ -14,9 +14,44 @@ pub fn get_prefs(app: AppHandle) -> Prefs {
 }
 
 #[command]
-pub fn set_prefs(value: Prefs, app: AppHandle) -> Result<()> {
-    let mut prefs = app.lock_prefs();
-    prefs.set(value, &app)?;
+pub async fn set_prefs(mut value: Prefs, app: AppHandle) -> Result<()> {
+    use crate::{
+        profile::lan::{LanState, groups, storage},
+        util::path::default_app_data_dir,
+    };
+    value.validate_game_prefs()?;
+    let old = {
+        let mut prefs = app.lock_prefs();
+        if prefs.data_dir == value.data_dir {
+            prefs.set(value, &app, None)?;
+            return Ok(());
+        }
+        prefs.data_dir.clone()
+    };
+    // Reject invalid destinations before disconnecting a running group or
+    // changing any paths in memory or in data.sqlite3.
+    old.validate_change(&value.data_dir)?;
+    let to = value.data_dir.to_path_buf();
+    let storage = app.state::<LanState>().storage.clone();
+    let previous = old.clone();
+    let result = storage::move_exclusively(
+        storage.clone(),
+        &old,
+        &to,
+        &default_app_data_dir(),
+        move || {
+            app.app_state().with_idle_profiles(|prefs, manager| {
+                eyre::ensure!(
+                    prefs.data_dir == previous,
+                    "data folder changed during relocation"
+                );
+                prefs.set(value, &app, Some(manager))
+            })
+        },
+    )
+    .await;
+    groups::resume_listener(storage).await;
+    result?;
     Ok(())
 }
 

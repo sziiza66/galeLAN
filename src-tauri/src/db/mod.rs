@@ -443,13 +443,31 @@ impl Db {
     }
 
     pub fn save_prefs(&self, prefs: &Prefs) -> Result<()> {
+        self.with_transaction(|tx| Self::write_prefs(tx, prefs))
+    }
+
+    fn write_prefs(tx: &rusqlite::Transaction, prefs: &Prefs) -> Result<()> {
+        let json = serde_json::to_string(prefs).context("failed to serialize preferences")?;
+        tx.execute(
+            "INSERT OR REPLACE INTO prefs (id, data) VALUES (1, ?)",
+            [json],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn save_data_move(&self, manager: &ModManager, prefs: &Prefs) -> Result<()> {
         self.with_transaction(|tx| {
-            let json = serde_json::to_string(prefs).context("failed to serialize to json")?;
-
-            tx.prepare("INSERT OR REPLACE INTO prefs (id, data) VALUES (1, ?)")?
-                .execute([json])?;
-
-            Ok(())
+            Self::write_prefs(tx, prefs)?;
+            self.save_profiles(tx, manager.games.values().flat_map(|g| &g.profiles))
         })
+    }
+}
+
+#[cfg(test)]
+impl Db {
+    pub(crate) fn for_test(path: &std::path::Path) -> Result<Self> {
+        let mut conn = rusqlite::Connection::open(path)?;
+        run_migrations(&mut conn)?;
+        Ok(Self(Mutex::new(conn)))
     }
 }

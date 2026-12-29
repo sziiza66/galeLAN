@@ -6,9 +6,9 @@ use keyring::Entry;
 use tracing::info;
 
 static THUNDERSTORE_ENTRY: LazyLock<keyring::Result<Entry>> =
-    LazyLock::new(|| Entry::new("thunderstore", "api_token"));
+    LazyLock::new(|| Entry::new("local.galelan.app.thunderstore", "api_token"));
 static HEXIUM_ENTRY: LazyLock<keyring::Result<Entry>> =
-    LazyLock::new(|| Entry::new("hexium", "api_token"));
+    LazyLock::new(|| Entry::new("local.galelan.app.hexium", "api_token"));
 
 fn entry(backend: Backend) -> Result<&'static keyring::Entry> {
     let entry = match backend {

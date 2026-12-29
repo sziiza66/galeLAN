@@ -3,7 +3,6 @@ use std::env;
 use itertools::Itertools;
 use state::ManagerExt;
 use tauri::{App, AppHandle, RunEvent};
-use tauri_plugin_deep_link::DeepLinkExt;
 use tracing::{debug, error, info, warn};
 
 mod cli;
@@ -45,13 +44,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         return Err(err.into());
     }
 
-    if let Err(err) = app.deep_link().register("ror2mm") {
-        warn!("failed to register ror2mm deep link protocol: {:#}", err);
-    }
+    // Leave the system's gale:// and ror2mm:// handlers to the upstream installation.
 
-    if let Err(err) = app.deep_link().register("gale") {
-        warn!("failed to register gale deep link protocol: {:#}", err);
-    }
+    profile::lan::groups::resume(app.handle().clone());
 
     let args = env::args().collect_vec();
     if let Some(url) = args.get(1)
@@ -116,11 +111,33 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .manage(profile::lan::LanState::default())
         .invoke_handler(tauri::generate_handler![
             is_flatpak,
             logger::open_gale_log,
             logger::log_err,
             state::is_first_run,
+            profile::lan::lan_catalog,
+            profile::lan::lan_publish_zip,
+            profile::lan::lan_draft,
+            profile::lan::configs::lan_config_files,
+            profile::lan::lan_publish_profile,
+            profile::lan::lan_profile,
+            profile::lan::lan_origin,
+            profile::lan::lan_subscriptions,
+            profile::lan::lan_delete_profile,
+            profile::lan::lan_unsubscribe,
+            profile::lan::dependencies::lan_dependency_report,
+            profile::lan::groups::lan_adapters,
+            profile::lan::groups::lan_status,
+            profile::lan::groups::lan_group,
+            profile::lan::lan_stock_profiles,
+            profile::lan::lan_stock_draft,
+            profile::lan::lan_browse,
+            profile::lan::lan_fetch,
+            profile::lan::lan_preview,
+            profile::lan::lan_pull,
+            profile::lan::lan_install_copy,
             thunderstore::commands::query_thunderstore,
             thunderstore::commands::stop_querying_thunderstore,
             thunderstore::commands::get_markdown,

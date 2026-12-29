@@ -1,4 +1,4 @@
-import { isFlatpak } from '$lib/api';
+import { getIdentifier } from '@tauri-apps/api/app';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 
 class UpdateState {
@@ -6,7 +6,8 @@ class UpdateState {
 	isChecking = $state(false);
 
 	refresh = async () => {
-		if (this.isChecking) return;
+		// An upstream update would replace this fork with stock Gale.
+		if (this.isChecking || (await getIdentifier()) !== 'com.kesomannen.gale') return;
 
 		this.isChecking = true;
 		this.next = await check();

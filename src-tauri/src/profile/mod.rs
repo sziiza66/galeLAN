@@ -27,6 +27,7 @@ pub mod commands;
 pub mod export;
 pub mod import;
 pub mod install;
+pub mod lan;
 pub mod launch;
 pub mod server;
 pub mod sync;
@@ -531,7 +532,7 @@ impl ManagedGame {
     }
 
     pub fn update_window_title(&self, app: &AppHandle) -> Result<()> {
-        let title = format!("{} | {} - Gale", self.active_profile().name, self.game.name);
+        let title = format!("{} | {} - Gale LAN", self.active_profile().name, self.game.name);
         app.get_webview_window("main")
             .unwrap()
             .set_title(&title)

@@ -1,6 +1,7 @@
 import { invoke } from '$lib/invoke';
 
 export * as config from './config';
+export * as lan from './lan';
 export * as logger from './logger';
 export * as prefs from './prefs';
 export * as profile from './profile';

@@ -33,6 +33,8 @@
 	{:else}
 		<a
 			href={to}
+			aria-label={tooltip}
+			aria-current={active ? 'page' : undefined}
 			class={[
 				active
 					? 'text-accent-500 dark:bg-primary-800 bg-primary-200 font-semibold'

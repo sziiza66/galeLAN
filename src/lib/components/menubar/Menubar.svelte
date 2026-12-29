@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { tr } from '$lib/lan/ui';
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
 	import { Menubar } from 'bits-ui';
@@ -154,6 +156,11 @@
 				{
 					text: m.menuBar_import_item_4(),
 					onclick: () => (importR2Open = true)
+				},
+				'',
+				{
+					text: tr('Из локальной сети', 'From local network'),
+					onclick: () => goto('/lan?view=groups')
 				}
 			]
 		},
@@ -167,6 +174,11 @@
 				{
 					text: m.menuBar_export_item_2(),
 					onclick: exportFile
+				},
+				'',
+				{
+					text: tr('В локальный репозиторий', 'To local repository'),
+					onclick: () => goto('/lan?view=mine')
 				}
 			]
 		},

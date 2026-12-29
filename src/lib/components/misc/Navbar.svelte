@@ -1,8 +1,14 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import '$lib/lan/icons';
+	import { tr } from '$lib/lan/ui';
+	import { network } from '$lib/lan/session.svelte';
 	import NavbarLink from './NavbarLink.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import games from '$lib/state/game.svelte';
 	import { loaderSupportsModpacks } from '$lib/util';
+
+	onMount(() => network.watch());
 
 	const modpacksDisabled = $derived(
 		!games.active || !loaderSupportsModpacks(games.active.modLoader)
@@ -32,6 +38,12 @@
 			disabled: modpacksDisabled
 		},
 		{
+			to: '/lan',
+			icon: 'gale:lan',
+			outline: false,
+			tooltip: tr('Локальная сеть', 'Local network')
+		},
+		{
 			to: '/prefs',
 			icon: 'mdi:cog',
 			tooltip: m.navBar_link_prefs()
@@ -41,7 +53,15 @@
 
 <nav class="dark:bg-primary-900 bg-primary-100 relative flex shrink-0 flex-col gap-2 px-3">
 	{#each links as link (link.to)}
-		<NavbarLink {...link} />
+		{#if link.to === '/lan' && network.alerts}
+			<div class="relative">
+				<NavbarLink {...link} />
+				<span class="bg-accent-500 pointer-events-none absolute top-1 right-1 size-2 rounded-full"
+				></span>
+			</div>
+		{:else}
+			<NavbarLink {...link} />
+		{/if}
 	{/each}
 
 	<!-- An inverted rounded corner to the right of the navbar to make the main content area look like it's "cut out" of the navbar and toolbar -->

@@ -1,0 +1,18 @@
+{
+	"productName": "Gale LAN",
+	"identifier": "local.galelan.app",
+	"bundle": {
+		"createUpdaterArtifacts": false,
+		"fileAssociations": []
+	},
+	"plugins": {
+		"updater": {
+			"endpoints": []
+		},
+		"deep-link": {
+			"desktop": {
+				"schemes": []
+			}
+		}
+	}
+}

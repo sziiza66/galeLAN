@@ -1,0 +1,3 @@
+# Private build artifacts, repository data, invitation and review files stay local.
+*
+!.gitignore

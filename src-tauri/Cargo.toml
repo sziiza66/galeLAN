@@ -9,6 +9,10 @@ default-run = "gale"
 edition = "2024"
 rust-version = "1.91"
 
+[workspace]
+members = ["lan"]
+default-members = ["."]
+
 [[bin]]
 name = "gale"
 path = "src/main.rs"
@@ -18,6 +22,7 @@ chrono = "0.4"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+gale-lan = { path = "lan" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-window-state = "2"
